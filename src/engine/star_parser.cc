@@ -30,6 +30,19 @@
 
 #include "millennium/star_parser.h"
 #include "millennium/logger.h"
+#include <nlohmann/json.hpp>
+#include <cstddef>
+extern "C" std::ptrdiff_t millennium_core_call_json(const unsigned char*, size_t, unsigned char*, size_t);
+static nlohmann::json star_rust_call(const nlohmann::json& request) {
+    const std::string input = request.dump();
+    const auto needed = millennium_core_call_json(reinterpret_cast<const unsigned char*>(input.data()), input.size(), nullptr, 0);
+    if (needed <= 0) throw std::runtime_error("Rust STAR parser rejected input");
+    std::vector<unsigned char> output(static_cast<size_t>(needed));
+    const auto written = millennium_core_call_json(reinterpret_cast<const unsigned char*>(input.data()), input.size(), output.data(), output.size());
+    if (written != needed) throw std::runtime_error("Rust STAR parser bridge failed");
+    return nlohmann::json::parse(output.begin(), output.end());
+}
+static nlohmann::json star_bytes_json(const std::vector<uint8_t>& bytes) { return nlohmann::json{{"bytes", bytes}}; }
 #include <algorithm>
 #include <cstring>
 #include <fstream>
@@ -201,44 +214,9 @@ static uint32_t fnv1a_u32(uint32_t state, uint32_t value)
 
 static std::vector<uint8_t> star_strip_parity(const std::vector<uint8_t>& woven)
 {
-    if (woven.empty()) return {};
-
-    std::vector<uint8_t> out;
-    out.reserve(woven.size());
-
-    uint32_t rolling = STAR_PARITY_SEED;
-    uint32_t expected_idx = 0;
-    size_t pos = 0;
-
-    while (pos < woven.size()) {
-        if (woven.size() - pos < 12) throw std::runtime_error("truncated parity stream at block " + std::to_string(expected_idx));
-
-        size_t data_end = std::min(pos + STAR_STRIDE, woven.size() - 12);
-
-        const uint8_t* pb = woven.data() + data_end;
-        uint32_t stored_xor = read_u32_le(pb);
-        uint32_t stored_roll = read_u32_le(pb + 4);
-        uint32_t stored_index = read_u32_le(pb + 8);
-
-        uint32_t xor_check = 0;
-        for (size_t i = pos; i < data_end; ++i)
-            xor_check ^= static_cast<uint32_t>(woven[i]);
-
-        uint32_t expected_roll = fnv1a_u32(rolling, xor_check);
-
-        if (stored_xor != xor_check) throw std::runtime_error("parity xor mismatch at block " + std::to_string(expected_idx));
-        if (stored_roll != expected_roll) throw std::runtime_error("parity chain broken at block " + std::to_string(expected_idx));
-        if (stored_index != expected_idx) throw std::runtime_error("parity block reordered at block " + std::to_string(expected_idx));
-
-        out.insert(out.end(), woven.begin() + pos, woven.begin() + data_end);
-        rolling = expected_roll;
-        ++expected_idx;
-        pos = data_end + 12;
-    }
-
-    return out;
+    const auto result = star_rust_call([&]() { auto request = star_bytes_json(woven); request["op"] = "star_strip_parity"; return request; }());
+    return result.get<std::vector<uint8_t>>();
 }
-
 static std::vector<uint8_t> star_decode_section(const std::vector<uint8_t>& file_data, size_t star_start, const star_section_t& sec)
 {
     if (sec.encode_flags == 0) {
@@ -271,33 +249,16 @@ static std::vector<uint8_t> star_decode_section(const std::vector<uint8_t>& file
 
 static std::vector<star_sub_entry_t> star_parse_sub_entries(const std::vector<uint8_t>& data)
 {
-    if (data.size() < 4) throw std::runtime_error("sub-entry table too short");
-
-    uint32_t count = read_u32_le(data.data());
-    std::vector<star_sub_entry_t> entries;
-    entries.reserve(count);
-    size_t pos = 4;
-
-    for (uint32_t i = 0; i < count; ++i) {
-        if (pos + 6 > data.size()) throw std::runtime_error("sub-entry " + std::to_string(i) + " header truncated");
-
-        uint16_t name_len = read_u16_le(data.data() + pos);
-        uint32_t data_len = read_u32_le(data.data() + pos + 2);
-        pos += 6;
-
-        if (static_cast<size_t>(name_len) > data.size() - pos) throw std::runtime_error("sub-entry " + std::to_string(i) + " data truncated");
-        const size_t after_name = pos + name_len;
-        if (static_cast<size_t>(data_len) > data.size() - after_name) throw std::runtime_error("sub-entry " + std::to_string(i) + " data truncated");
-
-        std::string name(data.begin() + pos, data.begin() + pos + name_len);
-        std::vector<uint8_t> entry_data(data.begin() + pos + name_len, data.begin() + pos + name_len + data_len);
-        entries.push_back({ std::move(name), std::move(entry_data) });
-        pos += name_len + data_len;
+    auto request = star_bytes_json(data);
+    request["op"] = "star_parse_entries";
+    const auto entries = star_rust_call(request);
+    std::vector<star_sub_entry_t> out;
+    out.reserve(entries.size());
+    for (const auto& entry : entries) {
+        out.push_back({entry.at("name").get<std::string>(), entry.at("data").get<std::vector<uint8_t>>()});
     }
-
-    return entries;
+    return out;
 }
-
 static std::string bytes_to_string(const std::vector<uint8_t>& data)
 {
     return std::string(data.begin(), data.end());
