@@ -14,7 +14,7 @@ fn valid_plugin_name(value: &str) -> bool {
         && value.len() <= 128
         && value != "."
         && value != ".."
-        && !value.chars().any(|c| c == '/' || c == '\\\\' || c.is_control())
+        && !value.chars().any(|c| c == '/' || c == '\\' || c.is_control())
 }
 
 fn valid_https_url(value: &str) -> bool {
