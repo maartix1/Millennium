@@ -10,11 +10,16 @@ fn valid_identifier(value: &str) -> bool {
 }
 
 fn valid_plugin_name(value: &str) -> bool {
-    !value.is_empty()
-        && value.len() <= 128
-        && value != "."
-        && value != ".."
-        && !value.chars().any(|c| c == '/' || c == '\\' || c.is_control())
+    if value.is_empty() || value.len() > 128 || value == "." || value == ".." {
+        return false;
+    }
+    if value.ends_with([' ', '.'])
+        || value.chars().any(|c| matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || c.is_control())
+    {
+        return false;
+    }
+    let stem = value.split('.').next().unwrap_or("").to_ascii_uppercase();
+    !matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "COM1" | "COM2" | "COM3" | "COM4" | "COM5" | "COM6" | "COM7" | "COM8" | "COM9" | "LPT1" | "LPT2" | "LPT3" | "LPT4" | "LPT5" | "LPT6" | "LPT7" | "LPT8" | "LPT9")
 }
 
 fn valid_https_url(value: &str) -> bool {
@@ -100,6 +105,8 @@ mod tests {
     fn rejects_path_like_plugin_names() {
         assert!(validate_update_identity("plugin-id", "../outside", "").is_err());
         assert!(validate_update_identity("plugin-id", "My Plugin", "").is_ok());
+        assert!(validate_update_identity("plugin-id", "CON", "").is_err());
+        assert!(validate_update_identity("plugin-id", "name.", "").is_err());
         let plan = handle(&json!({"op":"plugin_update_plan","id":"my-id","name":"My Plugin","star":false})).unwrap();
         assert_eq!(plan["url"], "https://steambrew.app/api/v1/plugins/download?id=my-id&n=My%20Plugin.zip");
         assert!(validate_update_identity("plugin-id", "safe-plugin", "deadbeef").is_ok());
