@@ -42,6 +42,29 @@
 #include "millennium/star_parser.h"
 #include "millennium/zip.h"
 
+#include <cstddef>
+#include <vector>
+
+extern "C" std::ptrdiff_t millennium_core_call_json(const unsigned char*, size_t, unsigned char*, size_t);
+
+namespace
+{
+bool rust_plugin_policy_valid(const nlohmann::json& request)
+{
+    const std::string input = request.dump();
+    const auto needed = millennium_core_call_json(reinterpret_cast<const unsigned char*>(input.data()), input.size(), nullptr, 0);
+    if (needed <= 0) return false;
+    std::vector<unsigned char> output(static_cast<size_t>(needed));
+    const auto written = millennium_core_call_json(reinterpret_cast<const unsigned char*>(input.data()), input.size(), output.data(), output.size());
+    if (written != needed) return false;
+    try {
+        return nlohmann::json::parse(output.begin(), output.end()).value("valid", false);
+    } catch (...) {
+        return false;
+    }
+}
+} // namespace
+
 namespace
 {
 bool looks_like_zip(const std::filesystem::path& path)
@@ -101,6 +124,9 @@ bool head::plugin_installer::uninstall_plugin(const std::string& pluginName)
 nlohmann::json head::plugin_installer::install_plugin(const std::string& downloadUrl, size_t totalSize)
 {
     try {
+        if (!rust_plugin_policy_valid({{"op", "plugin_install_validate"}, {"url", downloadUrl}})) {
+            throw std::runtime_error("Rust installer policy rejected the download URL");
+        }
         logger.log("Requesting to install plugin -> " + downloadUrl);
         m_updater->dispatch_progress("##strStartingPluginInstaller", 0, false);
 
@@ -268,6 +294,10 @@ bool head::plugin_installer::update_star_plugin(const std::string& id, const std
 
 bool head::plugin_installer::update_plugin(const std::string& id, const std::string& name, const std::string& commit)
 {
+    if (!rust_plugin_policy_valid({{"op", "plugin_update_validate"}, {"id", id}, {"name", name}, {"commit", commit}})) {
+        LOG_ERROR("Rust installer policy rejected update identity for '{}'", name);
+        return false;
+    }
     std::filesystem::path starPath = get_plugins_path() / (name + ".star");
     if (std::filesystem::exists(starPath)) {
         return update_star_plugin(id, name, commit, starPath);
