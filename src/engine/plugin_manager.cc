@@ -36,6 +36,18 @@
 #include "millennium/plugin_deps.h"
 #include "millennium/semver.h"
 #include "millennium/star_parser.h"
+#include <nlohmann/json.hpp>
+#include <cstddef>
+extern "C" std::ptrdiff_t millennium_core_call_json(const unsigned char*, size_t, unsigned char*, size_t);
+static nlohmann::json plugin_policy_call(const nlohmann::json& request) {
+    const std::string input = request.dump();
+    const auto needed = millennium_core_call_json(reinterpret_cast<const unsigned char*>(input.data()), input.size(), nullptr, 0);
+    if (needed <= 0) throw std::runtime_error("Rust plugin policy rejected input");
+    std::vector<unsigned char> output(static_cast<size_t>(needed));
+    const auto written = millennium_core_call_json(reinterpret_cast<const unsigned char*>(input.data()), input.size(), output.data(), output.size());
+    if (written != needed) throw std::runtime_error("Rust plugin policy bridge failed");
+    return nlohmann::json::parse(output.begin(), output.end());
+}
 #include <format>
 #ifdef _WIN32
 #include <windows.h>
@@ -80,36 +92,13 @@ int plugin_manager::init()
 bool plugin_manager::set_plugin_enabled(std::string pluginName, bool enabled)
 {
     logger.log("Opting to {} {}", enabled ? "enable" : "disable", pluginName);
-    nlohmann::json enabledPluginsJson = CONFIG.get({ "plugins", "enabledPlugins" }, std::vector<std::string>{});
-
-    std::vector<std::string> enabledPlugins;
-    if (enabledPluginsJson.is_array()) {
-        for (const auto& plugin : enabledPluginsJson) {
-            if (plugin.is_string()) {
-                enabledPlugins.push_back(plugin.get<std::string>());
-            }
-        }
-    }
-
-    if (enabled) {
-        if (std::find(enabledPlugins.begin(), enabledPlugins.end(), pluginName) == enabledPlugins.end()) {
-            enabledPlugins.push_back(pluginName);
-        }
-    } else {
-        auto it = std::find(enabledPlugins.begin(), enabledPlugins.end(), pluginName);
-        if (it != enabledPlugins.end()) {
-            enabledPlugins.erase(it);
-        }
-    }
-
-    CONFIG.set({ "plugins", "enabledPlugins" }, enabledPlugins);
+    nlohmann::json current = CONFIG.get({ "plugins", "enabledPlugins" }, std::vector<std::string>{});
+    nlohmann::json names = nlohmann::json::array();
+    if (current.is_array()) for (const auto& item : current) if (item.is_string()) names.push_back(item);
+    const auto updated = plugin_policy_call({{"op", "plugin_toggle_enabled"}, {"enabled", names}, {"name", pluginName}, {"enable", enabled}});
+    CONFIG.set({ "plugins", "enabledPlugins" }, updated);
     return true;
 }
-
-/**
- * @brief Check if a plugin is enabled.
- * @param plugin_name The name of the plugin.
- */
 bool plugin_manager::is_enabled(std::string plugin_name)
 {
     nlohmann::json enabledPluginsJson = CONFIG.get({ "plugins", "enabledPlugins" }, std::vector<std::string>{});
@@ -453,32 +442,18 @@ std::vector<std::string> plugin_manager::get_unmet_requirements(const std::strin
 std::vector<std::string> plugin_manager::get_enabled_dependents(const std::string& plugin_name)
 {
     const auto plugins = this->get_all_plugins();
-
-    std::set<std::string> affected{ plugin_name };
-    std::vector<std::string> dependents;
-
-    bool grew = true;
-    while (grew) {
-        grew = false;
-
-        for (const auto& plugin : plugins) {
-            if (affected.count(plugin.plugin_name) || !this->is_enabled(plugin.plugin_name)) {
-                continue;
-            }
-
-            for (const auto& spec : read_dependency_field(plugin, "requires")) {
-                if (affected.count(spec.substr(0, spec.find('@')))) {
-                    affected.insert(plugin.plugin_name);
-                    dependents.push_back(plugin.plugin_name);
-                    grew = true;
-                    break;
-                }
-            }
-        }
+    nlohmann::json plugin_data = nlohmann::json::array();
+    nlohmann::json enabled = nlohmann::json::array();
+    for (const auto& plugin : plugins) {
+        nlohmann::json item = {{"name", plugin.plugin_name}};
+        if (plugin.plugin_json.contains("version") && plugin.plugin_json["version"].is_string()) item["version"] = plugin.plugin_json["version"];
+        if (plugin.format == plugin_manager::plugin_format::star && plugin.plugin_json.contains("requires")) item["requires"] = plugin.plugin_json["requires"];
+        plugin_data.push_back(std::move(item));
+        if (this->is_enabled(plugin.plugin_name)) enabled.push_back(plugin.plugin_name);
     }
-    return dependents;
+    const auto result = plugin_policy_call({{"op", "plugin_policy"}, {"plugins", plugin_data}, {"enabled", enabled}, {"target", plugin_name}});
+    return result.at("dependents").get<std::vector<std::string>>();
 }
-
 void plugin_manager::remove_unrunnable(std::vector<plugin_t>& plugins)
 {
     std::map<std::string, std::string> active;
