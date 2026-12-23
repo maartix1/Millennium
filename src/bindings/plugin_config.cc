@@ -33,6 +33,10 @@
 #include "millennium/plugin_config.h"
 
 #include <format>
+#include <cstddef>
+#include <vector>
+
+extern "C" std::ptrdiff_t millennium_core_call_json(const unsigned char*, size_t, unsigned char*, size_t);
 
 namespace plugin_config
 {
@@ -44,19 +48,30 @@ bool is_reserved_name(const std::string& name)
 
 std::string validate_limits(const std::string& plugin_name, const std::string& key, const nlohmann::json& value)
 {
-    constexpr size_t MAX_KEYS = 256;
-    constexpr size_t MAX_VALUE_BYTES = 256 * 1024;
-    constexpr size_t MAX_KEY_BYTES = 512;
-
-    if (is_reserved_name(plugin_name)) return "reserved plugin name: " + plugin_name;
-    if (key.size() > MAX_KEY_BYTES) return "config key too long (max 512 bytes)";
-
     nlohmann::json current = CONFIG.get({ "plugins", plugin_name, "config" }, nlohmann::json::object());
-    if (!current.contains(key) && current.size() >= MAX_KEYS) return "plugin config key limit exceeded (max 256)";
+    if (!current.is_object()) current = nlohmann::json::object();
 
-    if (value.dump().size() > MAX_VALUE_BYTES) return "plugin config value too large (max 256KB)";
+    const nlohmann::json request = {
+        { "op", "plugin_config_validate" },
+        { "plugin_name", plugin_name },
+        { "key", key },
+        { "value", value },
+        { "current", current }
+    };
+    const std::string input = request.dump();
+    const auto needed = millennium_core_call_json(reinterpret_cast<const unsigned char*>(input.data()), input.size(), nullptr, 0);
+    if (needed <= 0) return "Rust plugin configuration validator rejected the request";
 
-    return "";
+    std::vector<unsigned char> output(static_cast<size_t>(needed));
+    const auto written = millennium_core_call_json(reinterpret_cast<const unsigned char*>(input.data()), input.size(), output.data(), output.size());
+    if (written != needed) return "Rust plugin configuration validator bridge failed";
+
+    try {
+        const auto result = nlohmann::json::parse(output.begin(), output.end());
+        return result.value("valid", false) ? std::string{} : result.value("error", std::string("invalid plugin configuration"));
+    } catch (const std::exception&) {
+        return "Rust plugin configuration validator returned malformed data";
+    }
 }
 
 void notify_change(const notify_targets& t, origin src, const std::string& plugin_name, const std::string& key, const nlohmann::json& value)
