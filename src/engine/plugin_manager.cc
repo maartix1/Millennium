@@ -316,30 +316,10 @@ static std::string read_plugin_version(const plugin_manager::plugin_t& plugin)
  */
 static std::vector<std::string> find_unmet_specs(const std::vector<std::string>& specs, const std::map<std::string, std::string>& active)
 {
-    std::vector<std::string> unmet;
-
-    for (const auto& spec : specs) {
-        const auto atPos = spec.find('@');
-        const auto name = spec.substr(0, atPos);
-        const auto range = atPos == std::string::npos ? std::string() : spec.substr(atPos + 1);
-
-        const auto it = active.find(name);
-
-        if (it == active.end() || (!range.empty() && !semver::satisfies(it->second, range))) {
-            unmet.push_back(name);
-        }
-    }
-    return unmet;
+    nlohmann::json spec_json = nlohmann::json::array();
+    for (const auto& spec : specs) spec_json.push_back(spec);
+    return plugin_policy_call({{"op", "plugin_find_unmet"}, {"specs", spec_json}, {"active", active}}).get<std::vector<std::string>>();
 }
-
-/**
- * @brief Sort a plugin list in place so dependencies come before their dependents.
- *
- * Reads the optional "dependencies" array each v2 plugin declares ("name" or "name@<range>").
- * Without the field this is a no-op and the scan order is kept as is. Cycles, unknown
- * dependency names and unsatisfied version ranges are warned about once and never
- * prevent a plugin from loading.
- */
 void plugin_manager::sort_by_dependencies(std::vector<plugin_t>& plugins)
 {
     bool hasDependencies = false;
