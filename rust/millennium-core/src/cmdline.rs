@@ -50,7 +50,7 @@ impl Command {
 }
 fn quote_token(s:&str)->String {
     if cfg!(windows) {
-        if s.contains([' ','=']) { format!("\"{s}\"") } else { s.to_owned() }
+        if s.chars().any(|c| c==' ' || c=='=') { format!("\"{s}\"") } else { s.to_owned() }
     } else {
         if !s.contains([' ','\t','"','\'']) { return s.to_owned(); }
         let mut out=String::from("\"");
