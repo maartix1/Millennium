@@ -234,6 +234,9 @@ add_custom_command(
         "${MILLENNIUM_BASE}/rust/millennium-core/src/plugin_deps.rs"
         "${MILLENNIUM_BASE}/rust/millennium-core/src/semver.rs"
         "${MILLENNIUM_BASE}/rust/millennium-core/src/cmdline.rs"
+        "${MILLENNIUM_BASE}/rust/millennium-core/src/css.rs"
+        "${MILLENNIUM_BASE}/rust/millennium-core/src/star.rs"
+        "${MILLENNIUM_BASE}/rust/millennium-core/src/plugin_policy.rs"
     WORKING_DIRECTORY "${MILLENNIUM_BASE}"
     COMMENT "[MLNM] Building Rust core"
     VERBATIM
