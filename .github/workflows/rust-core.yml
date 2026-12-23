@@ -19,3 +19,27 @@ jobs:
         run: cargo test --workspace
       - name: Build native static library
         run: cargo build --release --workspace
+
+  windows-native:
+    runs-on: windows-latest
+    needs: rust-core
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: ilammy/msvc-dev-cmd@v1
+      - uses: oven-sh/setup-bun@v2
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Configure Windows release
+        run: cmake --preset windows-release -DMILLENNIUM_BUILD_TO_STEAM_PATH=OFF
+      - name: Build Windows binaries
+        run: cmake --build build --config Release --parallel 2
+      - name: Upload Windows binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: millennium-windows-release
+          path: |
+            build/**/*.exe
+            build/**/*.dll
+            build/**/*.lib
+          if-no-files-found: error
