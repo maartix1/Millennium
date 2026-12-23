@@ -66,6 +66,11 @@ pub fn handle(request: &Value) -> Result<Value, &'static str> {
             validate_install_url(url)?;
             Ok(json!({"valid": true}))
         }
+        Some("plugin_name_validate") => {
+            let name = request.get("name").and_then(Value::as_str).ok_or("missing plugin name")?;
+            if !valid_plugin_name(name) { return Err("invalid plugin name"); }
+            Ok(json!({"valid": true}))
+        }
         Some("plugin_update_validate") => {
             let id = request.get("id").and_then(Value::as_str).ok_or("missing plugin identifier")?;
             let name = request.get("name").and_then(Value::as_str).ok_or("missing plugin name")?;
