@@ -31,7 +31,8 @@ impl Command {
     fn parse(&mut self, input: &str) {
         let mut token=String::new(); let mut quote:Option<char>=None; let mut first=true;
         for c in input.chars() {
-            let is_quote=if cfg!(windows) { c=='"' } else { c=='"' || c=='\'' };
+            // Accept both quote styles consistently on every platform.
+            let is_quote = c == '"' || c == '\'';
             if is_quote && (quote.is_none() || quote==Some(c)) {
                 quote=if quote.is_some(){None}else{Some(c)}; continue;
             }
