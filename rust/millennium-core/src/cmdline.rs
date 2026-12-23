@@ -48,14 +48,20 @@ impl Command {
         else { self.params.push(std::mem::take(token)); }
     }
 }
-fn quote_token(s:&str)->String {
+fn quote_token(s: &str) -> String {
     if cfg!(windows) {
-        if s.chars().any(|c| c==' ' || c=='=') { format!("\\"{s}\\"") } else { s.to_owned() }
+        if s.bytes().any(|c| c == 32 || c == 61) {
+            format!("{}{}{}", char::from(34), s, char::from(34))
+        } else { s.to_owned() }
     } else {
-        if !s.chars().any(|c| c==' ' || c=='\\t' || c=='"' || c=='\\'') { return s.to_owned(); }
-        let mut out=String::from("\\"");
-        for c in s.chars() { if c=='"' || c=='\\\\' { out.push('\\\\'); } out.push(c); }
-        out.push('"'); out
+        if !s.bytes().any(|c| matches!(c, 32 | 9 | 34 | 39)) { return s.to_owned(); }
+        let mut out = String::from(char::from(34));
+        for c in s.chars() {
+            if c as u32 == 34 || c as u32 == 92 { out.push(char::from(92)); }
+            out.push(c);
+        }
+        out.push(char::from(34));
+        out
     }
 }
 #[cfg(test)]
