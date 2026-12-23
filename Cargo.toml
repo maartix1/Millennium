@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = ["rust/millennium-core"]
+exclude = ["src/instrumentation/loopback", "starlight"]
 
 [workspace.package]
 edition = "2021"
