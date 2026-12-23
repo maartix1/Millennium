@@ -10,6 +10,7 @@ pub mod plugin_deps;
 pub mod css;
 pub mod star;
 pub mod plugin_policy;
+pub mod installer;
 
 use serde_json::{Map, Value};
 use std::fmt;
@@ -261,6 +262,17 @@ pub unsafe extern "C" fn millennium_core_call_json(
             "star_decompress" => {
                 let data = json_bytes(&request)?;
                 Ok(serde_json::json!(star::decompress(&data).map_err(|_| ())?))
+            }
+            "plugin_config_validate" => {
+                let plugin_name = request.get("plugin_name").and_then(Value::as_str).ok_or(())?;
+                let key = request.get("key").and_then(Value::as_str).ok_or(())?;
+                let value = request.get("value").ok_or(())?;
+                let current = request.get("current").and_then(Value::as_object).ok_or(())?;
+                validate_plugin_config(plugin_name, current, key, value).map_err(|_| ())?;
+                Ok(serde_json::json!({"valid": true}))
+            }
+            "plugin_install_validate" | "plugin_update_validate" => {
+                installer::handle(&request).map_err(|_| ())
             }
             "plugin_find_unmet" => {
                 let specs: Vec<String> = request.get("specs").and_then(Value::as_array).ok_or(())?.iter().map(|v| v.as_str().map(str::to_owned).ok_or(())).collect::<Result<_, _>>()?;
