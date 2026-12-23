@@ -168,3 +168,87 @@ pub unsafe extern "C" fn millennium_plugin_deps_resolve_json(
     unsafe { std::ptr::copy_nonoverlapping(encoded.as_ptr(), output, encoded.len()); }
     encoded.len() as isize
 }
+
+
+/// Generic JSON bridge for the semantic-version and command-line C++ adapters.
+/// The operation and payload are JSON so the native ABI remains stable.
+#[no_mangle]
+pub unsafe extern "C" fn millennium_core_call_json(
+    input: *const u8,
+    input_len: usize,
+    output: *mut u8,
+    output_capacity: usize,
+) -> isize {
+    if input.is_null() || input_len == 0 { return -1; }
+    // SAFETY: the native adapter provides a readable input buffer.
+    let bytes = unsafe { std::slice::from_raw_parts(input, input_len) };
+    let request: Value = match serde_json::from_slice(bytes) {
+        Ok(value) => value,
+        Err(_) => return -2,
+    };
+    let operation = match request.get("op").and_then(Value::as_str) {
+        Some(value) => value,
+        None => return -3,
+    };
+    let result: Result<Value, ()> = (|| {
+        match operation {
+            "semver_parse" => {
+                let input = request.get("version").and_then(Value::as_str).ok_or(())?;
+                let version = semver::parse(input).map_err(|_| ())?;
+                Ok(serde_json::json!({
+                    "major": version.major, "minor": version.minor, "patch": version.patch,
+                    "prerelease": version.prerelease, "build": version.build
+                }))
+            }
+            "semver_cmp" => {
+                let a = request.get("a").and_then(Value::as_str).ok_or(())?;
+                let b = request.get("b").and_then(Value::as_str).ok_or(())?;
+                let order = semver::cmp(a, b).map_err(|_| ())?;
+                Ok(serde_json::json!(match order {
+                    std::cmp::Ordering::Less => -1,
+                    std::cmp::Ordering::Equal => 0,
+                    std::cmp::Ordering::Greater => 1,
+                }))
+            }
+            "semver_cmp_pre" => {
+                let a = request.get("a").and_then(Value::as_str).ok_or(())?;
+                let b = request.get("b").and_then(Value::as_str).ok_or(())?;
+                let order = semver::cmp_pre_release(a, b).map_err(|_| ())?;
+                Ok(serde_json::json!(match order {
+                    std::cmp::Ordering::Less => -1,
+                    std::cmp::Ordering::Equal => 0,
+                    std::cmp::Ordering::Greater => 1,
+                }))
+            }
+            "semver_satisfies" => {
+                let version = request.get("version").and_then(Value::as_str).ok_or(())?;
+                let range = request.get("range").and_then(Value::as_str).ok_or(())?;
+                Ok(serde_json::json!(semver::satisfies(version, range)))
+            }
+            "cmdline_parse" => {
+                let input = request.get("command").and_then(Value::as_str).ok_or(())?;
+                let command = cmdline::Command::new(Some(input));
+                Ok(serde_json::json!({"exec": command.exec, "params": command.params}))
+            }
+            "cmdline_build" => {
+                let exec = request.get("exec").and_then(Value::as_str).ok_or(())?;
+                let params = request.get("params").and_then(Value::as_array).ok_or(())?;
+                let mut command = cmdline::Command { exec: exec.to_owned(), params: Vec::new() };
+                for param in params {
+                    command.params.push(param.as_str().ok_or(())?.to_owned());
+                }
+                Ok(serde_json::json!(command.build()))
+            }
+            _ => Err(()),
+        }
+    })();
+    let encoded = match result.and_then(|value| serde_json::to_vec(&value).map_err(|_| ())) {
+        Ok(value) => value,
+        Err(_) => return -4,
+    };
+    if output.is_null() && output_capacity == 0 { return encoded.len() as isize; }
+    if output.is_null() || output_capacity < encoded.len() { return -5; }
+    // SAFETY: caller provides a writable buffer with at least encoded.len() bytes.
+    unsafe { std::ptr::copy_nonoverlapping(encoded.as_ptr(), output, encoded.len()); }
+    encoded.len() as isize
+}
