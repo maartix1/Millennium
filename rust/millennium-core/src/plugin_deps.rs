@@ -3,9 +3,10 @@
 //! The function is deliberately independent of plugin discovery, filesystem access,
 //! logging, and Steam APIs.
 
+use serde::Deserialize;
 use std::collections::{BTreeSet, HashMap};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct PluginDependencies {
     pub name: String,
     /// Dependency specifications such as "other-plugin" or "other-plugin@>=1.2.0".
