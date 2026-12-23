@@ -36,6 +36,10 @@
 #include "millennium/plugin_deps.h"
 #include "millennium/semver.h"
 #include "millennium/star_parser.h"
+#include <format>
+#include <stdexcept>
+#include <string>
+#include <vector>
 #include <nlohmann/json.hpp>
 #include <cstddef>
 extern "C" std::ptrdiff_t millennium_core_call_json(const unsigned char*, size_t, unsigned char*, size_t);
