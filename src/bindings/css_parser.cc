@@ -44,6 +44,11 @@
 #include <vector>
 #include <cstddef>
 extern "C" std::ptrdiff_t millennium_core_call_json(const unsigned char*, size_t, unsigned char*, size_t);
+static std::optional<std::string> css_optional_string(const nlohmann::json& value) {
+    if (value.is_null()) return std::nullopt;
+    return value.get<std::string>();
+}
+
 static nlohmann::json css_rust_call(const nlohmann::json& request) {
     const std::string input = request.dump();
     const auto needed = millennium_core_call_json(reinterpret_cast<const unsigned char*>(input.data()), input.size(), nullptr, 0);
@@ -54,190 +59,32 @@ static nlohmann::json css_rust_call(const nlohmann::json& request) {
     return nlohmann::json::parse(output.begin(), output.end());
 }
 
-std::string head::css_parser::trim(const std::string& str)
-{
-    const std::string whitespace = " \t\n\r";
-    size_t start = str.find_first_not_of(whitespace);
-    if (start == std::string::npos) return "";
-    size_t end = str.find_last_not_of(whitespace);
-    return str.substr(start, end - start + 1);
+std::string head::css_parser::trim(const std::string& str) { return css_rust_call({{"op","css_trim"},{"value",str}}).get<std::string>(); }
+
+std::optional<std::string> head::css_parser::convert_from_hex(const std::string& color, color_type type) { return css_optional_string(css_rust_call({{"op","css_color_from_hex"},{"color",color},{"type",static_cast<int>(type)}})); }
+
+std::optional<std::string> head::css_parser::convert_to_hex(const std::string& color, color_type type) { return css_optional_string(css_rust_call({{"op","css_color_to_hex"},{"color",color},{"type",static_cast<int>(type)}})); }
+
+std::string head::css_parser::expand_shorthand_hex(const std::string& color) { return css_rust_call({{"op","css_expand_hex"},{"color",color}}).get<std::string>(); }
+
+head::color_type head::css_parser::try_raw_parse(const std::string& color) { return static_cast<color_type>(css_rust_call({{"op","css_try_raw_parse"},{"color",color}}).get<int>()); }
+
+head::color_type head::css_parser::parse_color(const std::string& color) { return static_cast<color_type>(css_rust_call({{"op","css_parse_color"},{"color",color}}).get<int>()); }
+
+json head::css_parser::generate_color_metadata(const std::map<std::string,std::string>& properties, const std::map<std::string,std::pair<std::string,std::string>>& propertyMap) {
+    nlohmann::json props=nlohmann::json::object(), metadata=nlohmann::json::object();
+    for (const auto& [key,value] : properties) props[key]=value;
+    for (const auto& [key,value] : propertyMap) metadata[key]={{"name",value.first},{"description",value.second}};
+    return css_rust_call({{"op","css_generate_color_metadata"},{"properties",std::move(props)},{"property_map",std::move(metadata)}});
 }
 
-std::optional<std::string> head::css_parser::convert_from_hex(const std::string& color, color_type type)
-{
-    if (type == color_type::Unknown) {
-        return std::nullopt;
-    }
+std::string head::css_parser::extract_root_block(const std::string& content) { return css_rust_call({{"op","css_extract_root_block"},{"content",content}}).get<std::string>(); }
 
-    std::string hex = (color[0] == '#') ? color.substr(1) : color;
-
-    const int r = std::stoi(hex.substr(0, 2), nullptr, 16);
-    const int g = std::stoi(hex.substr(2, 2), nullptr, 16);
-    const int b = std::stoi(hex.substr(4, 2), nullptr, 16);
-
-    switch (type) {
-        case color_type::RawRGB:
-            return std::format("{}, {}, {}", r, g, b);
-
-        case color_type::RGB:
-            return std::format("rgb({}, {}, {})", r, g, b);
-
-        case color_type::RawRGBA:
-        case color_type::RGBA:
-        {
-            const double a = (hex.size() == 8) ? std::stoi(hex.substr(6, 2), nullptr, 16) / 255.0 : 1.0;
-
-            if (type == color_type::RawRGBA) {
-                return std::format("{}, {}, {}, {:.2f}", r, g, b, a);
-            }
-            return std::format("rgba({}, {}, {}, {:.2f})", r, g, b, a);
-        }
-
-        default:
-            return "#" + hex;
-    }
-}
-
-std::optional<std::string> head::css_parser::convert_to_hex(const std::string& color, color_type type)
-{
-    if (type == color_type::Hex) {
-        return color;
-    }
-
-    std::string valueString = color;
-    if (type == color_type::RGB || type == color_type::RGBA) {
-        const auto start = color.find('(') + 1;
-        const auto end = color.find(')');
-        valueString = color.substr(start, end - start);
-    }
-
-    std::vector<int> values;
-    std::istringstream ss(valueString);
-    std::string token;
-    while (std::getline(ss, token, ',')) {
-        values.push_back(std::stoi(token));
-    }
-
-    if (type == color_type::RawRGB || type == color_type::RGB) {
-        return std::format("#{:02x}{:02x}{:02x}", static_cast<int>(values[0]), static_cast<int>(values[1]), static_cast<int>(values[2]));
-    }
-
-    if (type == color_type::RawRGBA || type == color_type::RGBA) {
-        const int alpha = static_cast<int>(values[3] * 255.0);
-        return std::format("#{:02x}{:02x}{:02x}{:02x}", static_cast<int>(values[0]), static_cast<int>(values[1]), static_cast<int>(values[2]), alpha);
-    }
-
-    return std::nullopt;
-}
-
-std::string head::css_parser::expand_shorthand_hex(const std::string& shortHex)
-{
-    if (shortHex.size() == 4 && shortHex[0] == '#') {
-        std::ostringstream out;
-        out << '#';
-        for (size_t i = 1; i < 4; ++i)
-            out << shortHex[i] << shortHex[i];
-        return out.str();
-    }
-    return shortHex;
-}
-
-head::color_type head::css_parser::try_raw_parse(const std::string& color)
-{
-    if (color.find(", ") == std::string::npos) return color_type::Unknown;
-    std::istringstream ss(color);
-    std::string token;
-    int count = 0;
-    while (std::getline(ss, token, ','))
-        count++;
-    return count == 3 ? color_type::RawRGB : (count == 4 ? color_type::RawRGBA : color_type::Unknown);
-}
-
-head::color_type head::css_parser::parse_color(const std::string& color)
-{
-    if (color.rfind("rgb(", 0) == 0) return color_type::RGB;
-    if (color.rfind("rgba(", 0) == 0) return color_type::RGBA;
-    if (color.rfind("#", 0) == 0) return color_type::Hex;
-    return try_raw_parse(color);
-}
-
-json head::css_parser::generate_color_metadata(const std::map<std::string, std::string>& properties, const std::map<std::string, std::pair<std::string, std::string>>& propertyMap)
-{
-    nlohmann::json result = nlohmann::json::array();
-
-    for (const auto& [prop, value] : properties) {
-        std::string expanded = expand_shorthand_hex(value);
-        color_type type = parse_color(expanded);
-        if (type == color_type::Unknown) continue;
-
-        auto it = propertyMap.find(prop);
-        nlohmann::json name = (it != propertyMap.end() && !it->second.first.empty()) ? nlohmann::json(it->second.first) : nlohmann::json(nullptr);
-        nlohmann::json description = (it != propertyMap.end() && !it->second.second.empty()) ? nlohmann::json(it->second.second) : nlohmann::json(nullptr);
-
-        auto hex = convert_to_hex(expanded, type).value_or("");
-
-        result.push_back({
-            { "color",        prop                   },
-            { "name",         name                   },
-            { "description",  description            },
-            { "type",         static_cast<int>(type) },
-            { "defaultColor", hex                    }
-        });
-    }
-
-    return result;
-}
-std::string head::css_parser::extract_root_block(const std::string& fileContent)
-{
-    std::regex rootRegex(R"(:root\s*\{([\s\S]*)\})", std::regex::ECMAScript);
-    std::smatch match;
-    if (std::regex_search(fileContent, match, rootRegex)) return match[1].str();
-    return "";
-}
-
-void head::css_parser::parse_properties(const std::string& block, std::map<std::string, std::string>& properties,
-                                        std::map<std::string, std::pair<std::string, std::string>>& propertyMap)
-{
-    std::istringstream ss(block);
-    std::string line;
-    std::string lastComment;
-    bool inComment = false;
-
-    while (std::getline(ss, line)) {
-        line = trim(line);
-        if (line.empty()) continue;
-
-        if (line.rfind("/*", 0) == 0) {
-            lastComment.clear();
-            inComment = true;
-        }
-
-        if (inComment) {
-            lastComment += line + "\n";
-            if (line.find("*/") != std::string::npos) inComment = false;
-            continue;
-        }
-
-        std::regex propRegex(R"(([\w-]+)\s*:\s*([^;]+);)");
-        std::smatch match;
-        if (std::regex_match(line, match, propRegex)) {
-            std::string propName = match[1].str();
-            std::string propValue = trim(match[2].str());
-            properties[propName] = propValue;
-
-            std::string name, description;
-            if (!lastComment.empty()) {
-                std::regex nameRegex(R"(@name\s+([^\*]+))");
-                std::regex descRegex(R"(@description\s+([^\*]+))");
-                std::smatch nameMatch, descMatch;
-                if (std::regex_search(lastComment, nameMatch, nameRegex)) name = trim(nameMatch[1].str());
-                if (std::regex_search(lastComment, descMatch, descRegex)) description = trim(descMatch[1].str());
-                lastComment.clear();
-            }
-
-            propertyMap[propName] = { name, description };
-        }
-    }
+void head::css_parser::parse_properties(const std::string& block, std::map<std::string,std::string>& properties, std::map<std::string,std::pair<std::string,std::string>>& propertyMap) {
+    const auto parsed=css_rust_call({{"op","css_parse_properties"},{"content",block}});
+    properties.clear(); propertyMap.clear();
+    for(auto it=parsed.at("properties").begin();it!=parsed.at("properties").end();++it) properties.emplace(it.key(),it.value().get<std::string>());
+    for(auto it=parsed.at("property_map").begin();it!=parsed.at("property_map").end();++it) propertyMap.emplace(it.key(),std::make_pair(it.value().at("name").get<std::string>(),it.value().at("description").get<std::string>()));
 }
 
 nlohmann::json head::css_parser::parse_root_colors(const std::string& filePath)
