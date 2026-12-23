@@ -57,6 +57,7 @@ set(SOURCE_FILES
     engine/plugin_manager.cc
     engine/theme_class_remapper.cc
     engine/star_parser.cc
+    engine/star_decompress.cc
     engine/plugin_webkit_store.cc
     engine/plugin_webkit_world_mgr.cc
     engine/target_url.cc
@@ -246,6 +247,10 @@ add_custom_command(
 add_custom_target(millennium_rust_core DEPENDS "${_rust_static_lib}")
 add_library(millennium_rust_core_lib STATIC IMPORTED GLOBAL)
 set_target_properties(millennium_rust_core_lib PROPERTIES IMPORTED_LOCATION "${_rust_static_lib}")
+
+# The Lua host uses the Rust-backed STAR decompressor independently of Millennium.
+add_dependencies(${MILLENNIUM_RTB_NAME} millennium_rust_core)
+target_link_libraries(${MILLENNIUM_RTB_NAME} millennium_rust_core_lib)
 
 if(WIN32)
     add_library(Millennium SHARED "${SOURCE_FILES}")
