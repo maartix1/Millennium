@@ -6,12 +6,9 @@ pub fn toggle_enabled(current:&[String],name:&str,enabled:bool)->Vec<String>{
 }
 fn specs(v:&Value,field:&str)->Vec<String>{v.get(field).and_then(Value::as_array).map(|a|a.iter().filter_map(Value::as_str).map(str::to_owned).collect()).unwrap_or_default()}
 fn split(s:&str)->(&str,&str){s.split_once('@').unwrap_or((s,""))}
-fn version_cmp(a:&str,b:&str)->Option<std::cmp::Ordering>{
- fn parse(s:&str)->Option<(u64,u64,u64)>{let s=s.trim_start_matches(['v','V']);let mut p=s.split('.');Some((p.next()?.parse().ok()?,p.next()?.parse().ok()?,p.next()?.split(['-','+']).next()?.parse().ok()?))}
- Some(parse(a)?.cmp(&parse(b)?))
+fn satisfies(version: &str, range: &str) -> bool {
+    crate::semver::satisfies(version, range)
 }
-fn satisfies(v:&str,r:&str)->bool{if r.is_empty(){return true}let (op,t)=if let Some(x)=r.strip_prefix(">="){(">=",x)}else if let Some(x)=r.strip_prefix("<="){("<=",x)}else if let Some(x)=r.strip_prefix('>'){(">",x)}else if let Some(x)=r.strip_prefix('<'){("<",x)}else if let Some(x)=r.strip_prefix('='){("=",x)}else{("=",r)};
- match version_cmp(v,t){None=>true,Some(o)=>match op{">="=>o!=std::cmp::Ordering::Less,"<="=>o!=std::cmp::Ordering::Greater,">"=>o==std::cmp::Ordering::Greater,"<"=>o==std::cmp::Ordering::Less,_=>o==std::cmp::Ordering::Equal}}}
 pub fn evaluate(request:&Value)->Value{
  let plugins=request.get("plugins").and_then(Value::as_array).cloned().unwrap_or_default();
  let enabled:BTreeSet<String>=request.get("enabled").and_then(Value::as_array).map(|a|a.iter().filter_map(Value::as_str).map(str::to_owned).collect()).unwrap_or_default();
