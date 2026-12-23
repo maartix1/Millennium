@@ -1,5 +1,15 @@
 cmake_minimum_required(VERSION 3.21)
 
+# Run the side-effect-free Rust core tests when the Rust toolchain is available.
+find_program(MILLENNIUM_CARGO_EXECUTABLE cargo)
+if(MILLENNIUM_CARGO_EXECUTABLE)
+    add_test(
+        NAME millennium_rust_tests
+        COMMAND "${MILLENNIUM_CARGO_EXECUTABLE}" test --workspace
+        WORKING_DIRECTORY "${MILLENNIUM_BASE}"
+    )
+endif()
+
 include(FetchContent)
 if(DISTRO_NIX)
     set(FETCHCONTENT_FULLY_DISCONNECTED ON)
