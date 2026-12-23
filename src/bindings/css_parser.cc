@@ -29,6 +29,13 @@
  */
 
 #include "head/css_parser.h"
+#include <fstream>
+#include <format>
+#include <regex>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <vector>
 
 #include <fstream>
 #include <format>
