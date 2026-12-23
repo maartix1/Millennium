@@ -62,6 +62,6 @@ class plugin_installer
 
     std::optional<nlohmann::json> read_star_plugin_metadata(const std::filesystem::path& starPath);
     std::vector<nlohmann::json> get_star_plugin_data();
-    bool update_star_plugin(const std::string& id, const std::string& name, const std::string& commit, const std::filesystem::path& starPath);
+    bool update_star_plugin(const std::string& id, const std::string& name, const std::string& commit, const std::filesystem::path& starPath, const std::string& url);
 };
 } // namespace head
