@@ -31,7 +31,7 @@ if(UNIX AND NOT APPLE)
 elseif(APPLE)
   target_link_libraries(millennium_cpp_tests PRIVATE "-framework Security" "-framework CoreFoundation")
 elseif(WIN32)
-  target_link_libraries(millennium_cpp_tests PRIVATE ws2_32 userenv bcrypt advapi32 ntdll)
+  target_link_libraries(millennium_cpp_tests PRIVATE ws2_32 userenv bcrypt advapi32 ntdll synchronization)
 endif()
 
 include(Catch)
