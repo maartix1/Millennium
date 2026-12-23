@@ -7,9 +7,16 @@
 pub mod cmdline;
 pub mod semver;
 pub mod plugin_deps;
+pub mod css;
+pub mod star;
+pub mod plugin_policy;
 
 use serde_json::{Map, Value};
 use std::fmt;
+
+fn json_bytes(request: &Value) -> Result<Vec<u8>, ()> {
+    request.get("bytes").and_then(Value::as_array).ok_or(())?.iter().map(|b| b.as_u64().and_then(|v| u8::try_from(v).ok()).ok_or(())).collect()
+}
 
 pub const MAX_CONFIG_KEYS: usize = 256;
 pub const MAX_VALUE_BYTES: usize = 256 * 1024;
@@ -239,6 +246,23 @@ pub unsafe extern "C" fn millennium_core_call_json(
                 }
                 Ok(serde_json::json!(command.build()))
             }
+            "css_parse_root" => {
+                let content = request.get("content").and_then(Value::as_str).ok_or(())?;
+                Ok(css::parse_root(content))
+            }
+            "star_strip_parity" => {
+                let data = json_bytes(&request)?;
+                Ok(serde_json::json!(star::strip_parity(&data).map_err(|_| ())?))
+            }
+            "star_parse_entries" => {
+                let data = json_bytes(&request)?;
+                star::parse_entries(&data).map_err(|_| ())
+            }
+            "star_decompress" => {
+                let data = json_bytes(&request)?;
+                Ok(serde_json::json!(star::decompress(&data).map_err(|_| ())?))
+            }
+            "plugin_policy" => Ok(plugin_policy::evaluate(&request)),
             _ => Err(()),
         }
     })();
