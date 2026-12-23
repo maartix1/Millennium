@@ -4,6 +4,7 @@
  */
 #include "millennium/semver.h"
 #include <nlohmann/json.hpp>
+#include <cstddef>
 #include <stdexcept>
 #include <string>
 #include <vector>
