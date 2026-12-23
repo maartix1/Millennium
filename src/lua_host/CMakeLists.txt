@@ -74,6 +74,7 @@ if(MSVC)
         "/MANIFESTDEPENDENCY:type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'"
     )
     # Rust std pulled in by millennium_core.lib references these Windows APIs.
+    # Keep the required Windows system import libraries explicit for MSVC linking.
     target_link_libraries(${MILLENNIUM_RTB_NAME} dbghelp ws2_32 kernel32 ntdll userenv)
 else()
     target_compile_options(${MILLENNIUM_RTB_NAME} PRIVATE -g)
