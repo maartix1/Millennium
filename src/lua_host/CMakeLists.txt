@@ -17,6 +17,7 @@ endif()
 
 set(LUA_HOST_SOURCES
     main.cc
+    ${MILLENNIUM_BASE}/src/engine/star_decompress.cc
     rpc.cc
     crash_handler.cc
     ${MILLENNIUM_BASE}/src/shared/crash_report.cc
