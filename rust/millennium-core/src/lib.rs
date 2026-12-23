@@ -11,6 +11,7 @@ pub mod css;
 pub mod star;
 pub mod plugin_policy;
 pub mod installer;
+pub mod config;
 
 use serde_json::{Map, Value};
 use std::fmt;
@@ -262,6 +263,11 @@ pub unsafe extern "C" fn millennium_core_call_json(
             "star_decompress" => {
                 let data = json_bytes(&request)?;
                 Ok(serde_json::json!(star::decompress(&data).map_err(|_| ())?))
+            }
+            "config_merge_defaults" => {
+                let current = request.get("current").ok_or(())?;
+                let defaults = request.get("defaults").ok_or(())?;
+                config::merge_defaults(current, defaults)
             }
             "plugin_config_validate" => {
                 let plugin_name = request.get("plugin_name").and_then(Value::as_str).ok_or(())?;
