@@ -15,6 +15,7 @@ pub mod config;
 
 use serde_json::{Map, Value};
 use std::fmt;
+use std::collections::BTreeMap;
 
 fn json_bytes(request: &Value) -> Result<Vec<u8>, ()> {
     request.get("bytes").and_then(Value::as_array).ok_or(())?.iter().map(|b| b.as_u64().and_then(|v| u8::try_from(v).ok()).ok_or(())).collect()
