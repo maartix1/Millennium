@@ -49,19 +49,21 @@ extern "C" std::ptrdiff_t millennium_core_call_json(const unsigned char*, size_t
 
 namespace
 {
-bool rust_plugin_policy_valid(const nlohmann::json& request)
+nlohmann::json rust_plugin_policy_call(const nlohmann::json& request)
 {
     const std::string input = request.dump();
     const auto needed = millennium_core_call_json(reinterpret_cast<const unsigned char*>(input.data()), input.size(), nullptr, 0);
-    if (needed <= 0) return false;
+    if (needed <= 0) throw std::runtime_error("Rust plugin policy rejected the request");
     std::vector<unsigned char> output(static_cast<size_t>(needed));
     const auto written = millennium_core_call_json(reinterpret_cast<const unsigned char*>(input.data()), input.size(), output.data(), output.size());
-    if (written != needed) return false;
-    try {
-        return nlohmann::json::parse(output.begin(), output.end()).value("valid", false);
-    } catch (...) {
-        return false;
-    }
+    if (written != needed) throw std::runtime_error("Rust plugin policy bridge failed");
+    return nlohmann::json::parse(output.begin(), output.end());
+}
+
+bool rust_plugin_policy_valid(const nlohmann::json& request)
+{
+    try { return rust_plugin_policy_call(request).value("valid", false); }
+    catch (...) { return false; }
 }
 } // namespace
 
@@ -255,10 +257,9 @@ std::vector<nlohmann::json> head::plugin_installer::get_star_plugin_data()
     return pluginData;
 }
 
-bool head::plugin_installer::update_star_plugin(const std::string& id, const std::string& name, [[maybe_unused]] const std::string& commit, const std::filesystem::path& starPath)
+bool head::plugin_installer::update_star_plugin(const std::string& id, const std::string& name, [[maybe_unused]] const std::string& commit, const std::filesystem::path& starPath, const std::string& url)
 {
     try {
-        std::string url = "https://steambrew.app/api/v1/plugins/download?id=" + id + "&n=" + name + ".star";
         logger.log("Starting star plugin update for '{}'. Download URL: {}", name, url);
 
         std::filesystem::path tempFile = get_plugins_path() / ("__tmp_" + GenerateUUID() + ".star");
@@ -294,18 +295,23 @@ bool head::plugin_installer::update_star_plugin(const std::string& id, const std
 
 bool head::plugin_installer::update_plugin(const std::string& id, const std::string& name, const std::string& commit)
 {
-    if (!rust_plugin_policy_valid({{"op", "plugin_update_validate"}, {"id", id}, {"name", name}, {"commit", commit}})) {
-        LOG_ERROR("Rust installer policy rejected update identity for '{}'", name);
+    std::filesystem::path starPath = get_plugins_path() / (name + ".star");
+    const bool isStar = std::filesystem::exists(starPath);
+    nlohmann::json plan;
+    try {
+        plan = rust_plugin_policy_call({{"op", "plugin_update_plan"}, {"id", id}, {"name", name}, {"commit", commit}, {"star", isStar}});
+    } catch (const std::exception& e) {
+        LOG_ERROR("Rust installer policy rejected update identity for '{}': {}", name, e.what());
         return false;
     }
-    std::filesystem::path starPath = get_plugins_path() / (name + ".star");
-    if (std::filesystem::exists(starPath)) {
-        return update_star_plugin(id, name, commit, starPath);
+    if (!plan.value("valid", false)) return false;
+    const std::string url = plan.at("url").get<std::string>();
+    if (isStar) {
+        return update_star_plugin(id, name, commit, starPath, url);
     }
 
     std::filesystem::path tempDir;
     try {
-        std::string url = "https://steambrew.app/api/v1/plugins/download?id=" + id + "&n=" + name + ".zip";
         logger.log("Starting plugin update for '{}'. Download URL: {}", name, url);
 
         tempDir = get_plugins_path() / ("__tmp_" + GenerateUUID());
