@@ -1,10 +1,10 @@
 //! Small, side-effect-free Rust components for the incremental Millennium migration.
 //!
-pub mod cmdline;
-pub mod semver;
-
 //! This crate intentionally does not access global configuration, the filesystem,
 //! Steam internals, or frontend/child-process notification channels.
+
+pub mod cmdline;
+pub mod semver;
 
 use serde_json::{Map, Value};
 use std::fmt;
