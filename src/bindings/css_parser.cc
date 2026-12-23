@@ -34,6 +34,18 @@
 #include <format>
 #include <regex>
 #include <sstream>
+#include <vector>
+#include <cstddef>
+extern "C" std::ptrdiff_t millennium_core_call_json(const unsigned char*, size_t, unsigned char*, size_t);
+static nlohmann::json css_rust_call(const nlohmann::json& request) {
+    const std::string input = request.dump();
+    const auto needed = millennium_core_call_json(reinterpret_cast<const unsigned char*>(input.data()), input.size(), nullptr, 0);
+    if (needed <= 0) throw std::runtime_error("Rust CSS parser rejected input");
+    std::vector<unsigned char> output(static_cast<size_t>(needed));
+    const auto written = millennium_core_call_json(reinterpret_cast<const unsigned char*>(input.data()), input.size(), output.data(), output.size());
+    if (written != needed) throw std::runtime_error("Rust CSS parser bridge failed");
+    return nlohmann::json::parse(output.begin(), output.end());
+}
 
 std::string head::css_parser::trim(const std::string& str)
 {
@@ -223,19 +235,9 @@ void head::css_parser::parse_properties(const std::string& block, std::map<std::
 
 nlohmann::json head::css_parser::parse_root_colors(const std::string& filePath)
 {
-    std::ifstream file(filePath);
+    std::ifstream file(filePath, std::ios::binary);
     if (!file.is_open()) return nlohmann::json::array();
-
     std::stringstream buffer;
     buffer << file.rdbuf();
-    std::string content = buffer.str();
-
-    std::string rootBlock = extract_root_block(content);
-    if (rootBlock.empty()) return nlohmann::json::array();
-
-    std::map<std::string, std::string> properties;
-    std::map<std::string, std::pair<std::string, std::string>> propertyMap;
-    parse_properties(rootBlock, properties, propertyMap);
-
-    return generate_color_metadata(properties, propertyMap);
+    return css_rust_call({{"op", "css_parse_root"}, {"content", buffer.str()}});
 }
