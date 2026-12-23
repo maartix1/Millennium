@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum ColorType { RawRgb=1, Rgb=2, RawRgba=3, Rgba=4, Hex=5, Unknown=6 }
-fn trim(s:&str)->String{s.trim_matches([' ','\t','\n','\r']).to_string()}
+pub fn trim(s:&str)->String{s.trim_matches([' ','\t','\n','\r']).to_string()}
 pub fn expand_hex(s:&str)->String {
  let b=s.as_bytes(); if b.len()==4 && b[0]==b'#' { return format!("#{}{}{}{}{}{}",b[1] as char,b[1] as char,b[2] as char,b[2] as char,b[3] as char,b[3] as char); } s.to_string()
 }
@@ -53,7 +53,6 @@ pub fn parse_root(content:&str)->Value {
  out.push(json!({"color":prop,"name":if name.is_empty(){Value::Null}else{json!(name)},"description":if desc.is_empty(){Value::Null}else{json!(desc)},"type":ty as i32,"defaultColor":to_hex(&expanded,ty).unwrap_or_default()}));
  } json!(out)
 }
-pub fn trim(s: &str) -> String { s.trim_matches([' ', '\t', '\n', '\r']).to_string() }
 pub fn try_raw_parse(s: &str) -> ColorType {
     if !s.contains(", ") { return ColorType::Unknown; }
     match s.split(',').count() { 3 => ColorType::RawRgb, 4 => ColorType::RawRgba, _ => ColorType::Unknown }
