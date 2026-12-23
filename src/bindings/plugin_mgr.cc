@@ -257,7 +257,7 @@ std::vector<nlohmann::json> head::plugin_installer::get_star_plugin_data()
     return pluginData;
 }
 
-bool head::plugin_installer::update_star_plugin(const std::string& id, const std::string& name, [[maybe_unused]] const std::string& commit, const std::filesystem::path& starPath, const std::string& url)
+bool head::plugin_installer::update_star_plugin([[maybe_unused]] const std::string& id, const std::string& name, [[maybe_unused]] const std::string& commit, const std::filesystem::path& starPath, const std::string& url)
 {
     try {
         logger.log("Starting star plugin update for '{}'. Download URL: {}", name, url);
