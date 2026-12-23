@@ -1,13 +1,20 @@
 //! Pure validation and planning rules for plugin installation and updates.
 use serde_json::{json, Value};
 
-fn valid_component(value: &str) -> bool {
+fn valid_identifier(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 128
         && value != "."
         && value != ".."
-        && !value.contains("..")
         && value.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+}
+
+fn valid_plugin_name(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 128
+        && value != "."
+        && value != ".."
+        && !value.chars().any(|c| c == '/' || c == '\\\\' || c.is_control())
 }
 
 fn valid_https_url(value: &str) -> bool {
@@ -25,8 +32,8 @@ pub fn validate_install_url(url: &str) -> Result<(), &'static str> {
 }
 
 pub fn validate_update_identity(id: &str, name: &str, commit: &str) -> Result<(), &'static str> {
-    if !valid_component(id) { return Err("invalid plugin identifier"); }
-    if !valid_component(name) { return Err("invalid plugin name"); }
+    if !valid_identifier(id) { return Err("invalid plugin identifier"); }
+    if !valid_plugin_name(name) { return Err("invalid plugin name"); }
     if !commit.is_empty()
         && (commit.len() > 128 || !commit.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_')))
     {
@@ -69,6 +76,7 @@ mod tests {
     #[test]
     fn rejects_path_like_plugin_names() {
         assert!(validate_update_identity("plugin-id", "../outside", "").is_err());
+        assert!(validate_update_identity("plugin-id", "My Plugin", "").is_ok());
         assert!(validate_update_identity("plugin-id", "safe-plugin", "deadbeef").is_ok());
     }
 }
