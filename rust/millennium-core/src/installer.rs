@@ -42,6 +42,18 @@ pub fn validate_update_identity(id: &str, name: &str, commit: &str) -> Result<()
     Ok(())
 }
 
+fn encode_query_component(value: &str) -> String {
+    let mut encoded = String::new();
+    for byte in value.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+            encoded.push(byte as char);
+        } else {
+            encoded.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    encoded
+}
+
 pub fn handle(request: &Value) -> Result<Value, &'static str> {
     match request.get("op").and_then(Value::as_str) {
         Some("plugin_install_validate") => {
@@ -55,6 +67,17 @@ pub fn handle(request: &Value) -> Result<Value, &'static str> {
             let commit = request.get("commit").and_then(Value::as_str).unwrap_or("");
             validate_update_identity(id, name, commit)?;
             Ok(json!({"valid": true}))
+        }
+        Some("plugin_update_plan") => {
+            let id = request.get("id").and_then(Value::as_str).ok_or("missing plugin identifier")?;
+            let name = request.get("name").and_then(Value::as_str).ok_or("missing plugin name")?;
+            let commit = request.get("commit").and_then(Value::as_str).unwrap_or("");
+            let is_star = request.get("star").and_then(Value::as_bool).ok_or("missing plugin package type")?;
+            validate_update_identity(id, name, commit)?;
+            let extension = if is_star { "star" } else { "zip" };
+            let url = format!("https://steambrew.app/api/v1/plugins/download?id={}&n={}.{}",
+                encode_query_component(id), encode_query_component(name), extension);
+            Ok(json!({"valid": true, "url": url, "format": extension, "commit": commit}))
         }
         _ => Err("unknown plugin installer operation"),
     }
@@ -77,6 +100,8 @@ mod tests {
     fn rejects_path_like_plugin_names() {
         assert!(validate_update_identity("plugin-id", "../outside", "").is_err());
         assert!(validate_update_identity("plugin-id", "My Plugin", "").is_ok());
+        let plan = handle(&json!({"op":"plugin_update_plan","id":"my-id","name":"My Plugin","star":false})).unwrap();
+        assert_eq!(plan["url"], "https://steambrew.app/api/v1/plugins/download?id=my-id&n=My%20Plugin.zip");
         assert!(validate_update_identity("plugin-id", "safe-plugin", "deadbeef").is_ok());
     }
 }
