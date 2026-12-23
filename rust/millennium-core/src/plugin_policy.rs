@@ -22,3 +22,29 @@ pub fn evaluate(request:&Value)->Value{
  for p in &plugins{let n=p.get("name").and_then(Value::as_str).unwrap_or("");if !enabled.contains(n){continue}for s in specs(p,"requires"){let (dep,range)=split(&s);match active.get(dep){None=>unmet.push(json!({"plugin":n,"dependency":dep})),Some(v) if !satisfies(v,range)=>unmet.push(json!({"plugin":n,"dependency":dep})),_=>{}}}}
  json!({"unmet":unmet,"dependents":dependents})
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn toggles_enabled_plugins_without_duplicates() {
+        let initial = vec!["a".to_string()];
+        assert_eq!(toggle_enabled(&initial, "b", true), vec!["a", "b"]);
+        assert_eq!(toggle_enabled(&initial, "a", true), vec!["a"]);
+        assert!(toggle_enabled(&initial, "a", false).is_empty());
+    }
+    #[test]
+    fn finds_enabled_dependents_transitively() {
+        let request = json!({
+            "plugins": [
+                {"name":"base"},
+                {"name":"middle","requires":["base"]},
+                {"name":"top","requires":["middle"]}
+            ],
+            "enabled":["base","middle","top"],
+            "target":"base"
+        });
+        let result = evaluate(&request);
+        assert_eq!(result["dependents"], json!(["middle","top"]));
+    }
+}
