@@ -2,7 +2,7 @@
 use serde_json::{json,Value};
 use std::collections::{BTreeMap,BTreeSet};
 pub fn toggle_enabled(current:&[String],name:&str,enabled:bool)->Vec<String>{
- let mut out=current.to_vec();if enabled{if !out.iter().any(|x|x==name){out.push(name.to_string())}}else if let Some(i)=out.iter().position(|x|x==name){out.remove(i)}out
+ let mut out=current.to_vec();if enabled{if !out.iter().any(|x|x==name){out.push(name.to_string())}}else if let Some(i)=out.iter().position(|x|x==name){out.remove(i);}out
 }
 fn specs(v:&Value,field:&str)->Vec<String>{v.get(field).and_then(Value::as_array).map(|a|a.iter().filter_map(Value::as_str).map(str::to_owned).collect()).unwrap_or_default()}
 fn split(s:&str)->(&str,&str){s.split_once('@').unwrap_or((s,""))}
