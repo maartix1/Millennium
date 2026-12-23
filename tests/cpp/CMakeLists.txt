@@ -21,7 +21,18 @@ target_include_directories(millennium_cpp_tests PRIVATE
   ${CMAKE_SOURCE_DIR}/src/include
 )
 
-target_link_libraries(millennium_cpp_tests PRIVATE Catch2::Catch2WithMain libcurl nlohmann_json::nlohmann_json)
+if(NOT TARGET millennium_rust_core_lib)
+  message(FATAL_ERROR "millennium_cpp_tests requires the Rust core target; configure with MILLENNIUM_BUILD_MAIN=ON")
+endif()
+add_dependencies(millennium_cpp_tests millennium_rust_core)
+target_link_libraries(millennium_cpp_tests PRIVATE Catch2::Catch2WithMain libcurl nlohmann_json::nlohmann_json millennium_rust_core_lib)
+if(UNIX AND NOT APPLE)
+  target_link_libraries(millennium_cpp_tests PRIVATE ${CMAKE_DL_LIBS} pthread m rt util)
+elseif(APPLE)
+  target_link_libraries(millennium_cpp_tests PRIVATE "-framework Security" "-framework CoreFoundation")
+elseif(WIN32)
+  target_link_libraries(millennium_cpp_tests PRIVATE ws2_32 userenv bcrypt advapi32 ntdll)
+endif()
 
 include(Catch)
 catch_discover_tests(millennium_cpp_tests)
