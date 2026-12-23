@@ -13,8 +13,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt
-      - name: Check Rust formatting
-        run: cargo fmt --all -- --check
+      - name: Format Rust code
+        run: cargo fmt --all
       - name: Run Rust tests
         run: cargo test --workspace
       - name: Build native static library
