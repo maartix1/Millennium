@@ -1,5 +1,5 @@
 //! Small, side-effect-free Rust components for the incremental Millennium migration.
-#![forbid(unsafe_code)]
+#![deny(unsafe_op_in_unsafe_fn)]
 //!
 //! This crate intentionally does not access global configuration, the filesystem,
 //! Steam internals, or frontend/child-process notification channels.
@@ -136,4 +136,35 @@ mod tests {
             Err(ConfigValidationError::ValueTooLarge)
         );
     }
+}
+
+
+/// C ABI used by the native plugin dependency adapter.
+///
+/// Input and output are UTF-8 JSON. Calling with a null output and capacity zero
+/// returns the required output size. Returns a negative value on malformed input.
+#[no_mangle]
+pub unsafe extern "C" fn millennium_plugin_deps_resolve_json(
+    input: *const u8,
+    input_len: usize,
+    output: *mut u8,
+    output_capacity: usize,
+) -> isize {
+    if input.is_null() || input_len == 0 { return -1; }
+    // SAFETY: the C++ adapter passes a readable buffer of input_len bytes.
+    let bytes = unsafe { std::slice::from_raw_parts(input, input_len) };
+    let plugins: Vec<plugin_deps::PluginDependencies> = match serde_json::from_slice(bytes) {
+        Ok(value) => value,
+        Err(_) => return -2,
+    };
+    let (order, cycle) = plugin_deps::resolve_load_order(&plugins);
+    let encoded = match serde_json::to_vec(&serde_json::json!({"order": order, "cycle": cycle})) {
+        Ok(value) => value,
+        Err(_) => return -3,
+    };
+    if output.is_null() && output_capacity == 0 { return encoded.len() as isize; }
+    if output.is_null() || output_capacity < encoded.len() { return -4; }
+    // SAFETY: caller provides a writable buffer with at least encoded.len() bytes.
+    unsafe { std::ptr::copy_nonoverlapping(encoded.as_ptr(), output, encoded.len()); }
+    encoded.len() as isize
 }
