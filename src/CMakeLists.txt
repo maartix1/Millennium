@@ -205,8 +205,7 @@ if(DISTRO_NIX)
     include(${MILLENNIUM_BASE}/scripts/cmake/generate_virtfs.cmake)
 endif()
 
-if(WIN32)
-    # Build the platform-independent Rust core as a static library.
+# Build the platform-independent Rust core as a static library.
 find_program(MILLENNIUM_CARGO_EXECUTABLE cargo REQUIRED)
 set(MILLENNIUM_RUST_TARGET "" CACHE STRING "Rust target triple (empty uses the host target)")
 set(MILLENNIUM_RUST_TARGET_DIR "${CMAKE_BINARY_DIR}/rust-target")
@@ -243,7 +242,8 @@ add_custom_target(millennium_rust_core DEPENDS "${_rust_static_lib}")
 add_library(millennium_rust_core_lib STATIC IMPORTED GLOBAL)
 set_target_properties(millennium_rust_core_lib PROPERTIES IMPORTED_LOCATION "${_rust_static_lib}")
 
-add_library(Millennium SHARED "${SOURCE_FILES}")
+if(WIN32)
+    add_library(Millennium SHARED "${SOURCE_FILES}")
 elseif(UNIX)
     add_library(Millennium SHARED "${SOURCE_FILES}")
 
