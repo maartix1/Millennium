@@ -238,6 +238,7 @@ add_custom_command(
         "${MILLENNIUM_BASE}/rust/millennium-core/src/star.rs"
         "${MILLENNIUM_BASE}/rust/millennium-core/src/plugin_policy.rs"
         "${MILLENNIUM_BASE}/rust/millennium-core/src/installer.rs"
+        "${MILLENNIUM_BASE}/rust/millennium-core/src/config.rs"
     WORKING_DIRECTORY "${MILLENNIUM_BASE}"
     COMMENT "[MLNM] Building Rust core"
     VERBATIM
