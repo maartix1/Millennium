@@ -1,4 +1,5 @@
 //! Small, side-effect-free Rust components for the incremental Millennium migration.
+#![forbid(unsafe_code)]
 //!
 //! This crate intentionally does not access global configuration, the filesystem,
 //! Steam internals, or frontend/child-process notification channels.
