@@ -66,7 +66,7 @@ mod tests {
         assert_eq!(c.exec,"app"); assert_eq!(c.params,vec!["--name=hello world","two words"]);
     }
     #[test] fn finds_executable_across_path_separators() {
-        let c=Command::new(Some("C:\\Program Files\\app.exe --flag"));
+        let c=Command::new(Some("\\"C:\\Program Files\\app.exe\\" --flag"));
         assert_eq!(c.executable(),"app.exe");
     }
     #[test] fn ensure_and_remove_match_exact_key_or_assignment() {
