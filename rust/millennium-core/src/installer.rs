@@ -1,0 +1,74 @@
+//! Pure validation and planning rules for plugin installation and updates.
+use serde_json::{json, Value};
+
+fn valid_component(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 128
+        && value != "."
+        && value != ".."
+        && !value.contains("..")
+        && value.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+}
+
+fn valid_https_url(value: &str) -> bool {
+    let Some(rest) = value.strip_prefix("https://") else { return false };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    !authority.is_empty()
+        && !authority.contains('@')
+        && !authority.starts_with('.')
+        && authority.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b':'))
+        && !value.bytes().any(|b| b.is_ascii_control() || b.is_ascii_whitespace())
+}
+
+pub fn validate_install_url(url: &str) -> Result<(), &'static str> {
+    if valid_https_url(url) { Ok(()) } else { Err("plugin download URL must be a valid HTTPS URL without credentials") }
+}
+
+pub fn validate_update_identity(id: &str, name: &str, commit: &str) -> Result<(), &'static str> {
+    if !valid_component(id) { return Err("invalid plugin identifier"); }
+    if !valid_component(name) { return Err("invalid plugin name"); }
+    if !commit.is_empty()
+        && (commit.len() > 128 || !commit.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_')))
+    {
+        return Err("invalid plugin commit identifier");
+    }
+    Ok(())
+}
+
+pub fn handle(request: &Value) -> Result<Value, &'static str> {
+    match request.get("op").and_then(Value::as_str) {
+        Some("plugin_install_validate") => {
+            let url = request.get("url").and_then(Value::as_str).ok_or("missing plugin download URL")?;
+            validate_install_url(url)?;
+            Ok(json!({"valid": true}))
+        }
+        Some("plugin_update_validate") => {
+            let id = request.get("id").and_then(Value::as_str).ok_or("missing plugin identifier")?;
+            let name = request.get("name").and_then(Value::as_str).ok_or("missing plugin name")?;
+            let commit = request.get("commit").and_then(Value::as_str).unwrap_or("");
+            validate_update_identity(id, name, commit)?;
+            Ok(json!({"valid": true}))
+        }
+        _ => Err("unknown plugin installer operation"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn accepts_https_download_url() {
+        assert!(validate_install_url("https://steambrew.app/api/v1/plugins/download?id=abc").is_ok());
+    }
+    #[test]
+    fn rejects_insecure_or_credentialed_download_url() {
+        assert!(validate_install_url("http://example.com/plugin.zip").is_err());
+        assert!(validate_install_url("https://user:pass@example.com/plugin.zip").is_err());
+        assert!(validate_install_url("file:///tmp/plugin.zip").is_err());
+    }
+    #[test]
+    fn rejects_path_like_plugin_names() {
+        assert!(validate_update_identity("plugin-id", "../outside", "").is_err());
+        assert!(validate_update_identity("plugin-id", "safe-plugin", "deadbeef").is_ok());
+    }
+}
