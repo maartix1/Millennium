@@ -268,8 +268,10 @@ pub unsafe extern "C" fn millennium_core_call_json(
                 let key = request.get("key").and_then(Value::as_str).ok_or(())?;
                 let value = request.get("value").ok_or(())?;
                 let current = request.get("current").and_then(Value::as_object).ok_or(())?;
-                validate_plugin_config(plugin_name, current, key, value).map_err(|_| ())?;
-                Ok(serde_json::json!({"valid": true}))
+                match validate_plugin_config(plugin_name, current, key, value) {
+                    Ok(()) => Ok(serde_json::json!({"valid": true, "error": ""})),
+                    Err(error) => Ok(serde_json::json!({"valid": false, "error": error.to_string()})),
+                }
             }
             "plugin_install_validate" | "plugin_update_validate" => {
                 installer::handle(&request).map_err(|_| ())
