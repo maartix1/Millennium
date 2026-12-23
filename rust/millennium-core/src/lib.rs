@@ -262,6 +262,11 @@ pub unsafe extern "C" fn millennium_core_call_json(
                 let data = json_bytes(&request)?;
                 Ok(serde_json::json!(star::decompress(&data).map_err(|_| ())?))
             }
+            "plugin_find_unmet" => {
+                let specs: Vec<String> = request.get("specs").and_then(Value::as_array).ok_or(())?.iter().map(|v| v.as_str().map(str::to_owned).ok_or(())).collect::<Result<_, _>>()?;
+                let active: std::collections::BTreeMap<String, String> = serde_json::from_value(request.get("active").cloned().ok_or(())?).map_err(|_| ())?;
+                Ok(serde_json::json!(plugin_policy::find_unmet(&specs, &active)))
+            }
             "plugin_policy" => Ok(plugin_policy::evaluate(&request)),
             "plugin_toggle_enabled" => {
                 let current = request.get("enabled").and_then(Value::as_array).ok_or(())?;
