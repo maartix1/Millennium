@@ -252,6 +252,40 @@ pub unsafe extern "C" fn millennium_core_call_json(
                 let content = request.get("content").and_then(Value::as_str).ok_or(())?;
                 Ok(css::parse_root(content))
             }
+            "css_trim" => Ok(serde_json::json!(css::trim(request.get("value").and_then(Value::as_str).ok_or(())?))),
+            "css_expand_hex" => Ok(serde_json::json!(css::expand_hex(request.get("color").and_then(Value::as_str).ok_or(())?))),
+            "css_parse_color" | "css_try_raw_parse" => {
+                let color = request.get("color").and_then(Value::as_str).ok_or(())?;
+                let kind = if operation == "css_parse_color" { css::parse_color(color) } else { css::try_raw_parse(color) };
+                Ok(serde_json::json!(kind as i32))
+            }
+            "css_color_to_hex" | "css_color_from_hex" => {
+                let color = request.get("color").and_then(Value::as_str).ok_or(())?;
+                let kind = match request.get("type").and_then(Value::as_i64).ok_or(())? {
+                    1 => css::ColorType::RawRgb, 2 => css::ColorType::Rgb, 3 => css::ColorType::RawRgba,
+                    4 => css::ColorType::Rgba, 5 => css::ColorType::Hex, 6 => css::ColorType::Unknown, _ => return Err(()),
+                };
+                let result = if operation == "css_color_to_hex" { css::to_hex(color, kind) } else { css::from_hex(color, kind) };
+                Ok(result.map(Value::String).unwrap_or(Value::Null))
+            }
+            "css_generate_color_metadata" => {
+                let props: BTreeMap<String, String> = serde_json::from_value(request.get("properties").cloned().ok_or(())?).map_err(|_| ())?;
+                let raw = request.get("property_map").and_then(Value::as_object).ok_or(())?;
+                let mut metadata = BTreeMap::new();
+                for (key, value) in raw {
+                    metadata.insert(key.clone(), (
+                        value.get("name").and_then(Value::as_str).unwrap_or_default().to_owned(),
+                        value.get("description").and_then(Value::as_str).unwrap_or_default().to_owned()
+                    ));
+                }
+                Ok(css::generate_color_metadata(&props, &metadata))
+            }
+            "css_extract_root_block" => Ok(serde_json::json!(css::extract_root_block(request.get("content").and_then(Value::as_str).ok_or(())?))),
+            "css_parse_properties" => {
+                let (props, metadata) = css::parse_properties(request.get("content").and_then(Value::as_str).ok_or(())?);
+                let property_map: serde_json::Map<String, Value> = metadata.into_iter().map(|(key, (name, description))| (key, serde_json::json!({"name": name, "description": description}))).collect();
+                Ok(serde_json::json!({"properties": props, "property_map": property_map}))
+            }
             "star_strip_parity" => {
                 let data = json_bytes(&request)?;
                 Ok(serde_json::json!(star::strip_parity(&data).map_err(|_| ())?))
