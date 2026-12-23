@@ -125,7 +125,7 @@ void config_manager::unregister_listener(listener _listener)
                      _listeners.end());
 }
 
-void config_manager::merge_default_config(nlohmann::json& current, const nlohmann::json& incoming, const std::string& path)
+void config_manager::merge_default_config(nlohmann::json& current, const nlohmann::json& incoming, [[maybe_unused]] const std::string& path)
 {
     const nlohmann::json request = {
         { "op", "config_merge_defaults" },
