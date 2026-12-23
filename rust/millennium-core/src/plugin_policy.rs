@@ -9,6 +9,16 @@ fn split(s:&str)->(&str,&str){s.split_once('@').unwrap_or((s,""))}
 fn satisfies(version: &str, range: &str) -> bool {
     crate::semver::satisfies(version, range)
 }
+pub fn find_unmet(specs: &[String], active: &BTreeMap<String, String>) -> Vec<String> {
+    specs.iter().filter_map(|spec| {
+        let (name, range) = split(spec);
+        match active.get(name) {
+            None => Some(name.to_string()),
+            Some(version) if !satisfies(version, range) => Some(name.to_string()),
+            _ => None,
+        }
+    }).collect()
+}
 pub fn evaluate(request:&Value)->Value{
  let plugins=request.get("plugins").and_then(Value::as_array).cloned().unwrap_or_default();
  let enabled:BTreeSet<String>=request.get("enabled").and_then(Value::as_array).map(|a|a.iter().filter_map(Value::as_str).map(str::to_owned).collect()).unwrap_or_default();
