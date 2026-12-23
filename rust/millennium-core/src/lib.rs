@@ -1,8 +1,8 @@
 //! Small, side-effect-free Rust components for the incremental Millennium migration.
-#![deny(unsafe_op_in_unsafe_fn)]
 //!
 //! This crate intentionally does not access global configuration, the filesystem,
 //! Steam internals, or frontend/child-process notification channels.
+#![deny(unsafe_op_in_unsafe_fn)]
 
 pub mod cmdline;
 pub mod semver;
