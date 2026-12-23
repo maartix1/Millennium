@@ -37,7 +37,7 @@ pub fn parse_root(content:&str)->Value {
  let Some(open_rel)=content[start..].find('{') else{return json!([])};
  let open=start+open_rel; let Some(close)=content[open+1..].rfind('}') else{return json!([])};
  let block=&content[open+1..open+1+close];
- let mut props=BTreeMap::<String,(String,String)>::new();let mut comment=String::new();let mut in_comment=false;
+ let mut props=BTreeMap::<String,(String,String,String)>::new();let mut comment=String::new();let mut in_comment=false;
  for raw in block.lines(){let line=trim(raw);if line.is_empty(){continue}
  if line.starts_with("/*"){comment.clear();in_comment=true}
  if in_comment {comment.push_str(&line);comment.push('\n');if line.contains("*/"){in_comment=false}continue}
