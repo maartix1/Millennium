@@ -206,7 +206,44 @@ if(DISTRO_NIX)
 endif()
 
 if(WIN32)
-    add_library(Millennium SHARED "${SOURCE_FILES}")
+    # Build the platform-independent Rust core as a static library.
+find_program(MILLENNIUM_CARGO_EXECUTABLE cargo REQUIRED)
+set(MILLENNIUM_RUST_TARGET "" CACHE STRING "Rust target triple (empty uses the host target)")
+set(MILLENNIUM_RUST_TARGET_DIR "${CMAKE_BINARY_DIR}/rust-target")
+if(MILLENNIUM_RUST_TARGET)
+    set(_rust_target_args --target "${MILLENNIUM_RUST_TARGET}")
+    set(_rust_profile_dir "${MILLENNIUM_RUST_TARGET_DIR}/${MILLENNIUM_RUST_TARGET}/release")
+else()
+    set(_rust_target_args)
+    set(_rust_profile_dir "${MILLENNIUM_RUST_TARGET_DIR}/release")
+endif()
+if(WIN32)
+    set(_rust_static_lib "${_rust_profile_dir}/millennium_core.lib")
+else()
+    set(_rust_static_lib "${_rust_profile_dir}/libmillennium_core.a")
+endif()
+add_custom_command(
+    OUTPUT "${_rust_static_lib}"
+    COMMAND "${MILLENNIUM_CARGO_EXECUTABLE}" build --release
+            --manifest-path "${MILLENNIUM_BASE}/Cargo.toml"
+            --target-dir "${MILLENNIUM_RUST_TARGET_DIR}"
+            ${_rust_target_args}
+    DEPENDS
+        "${MILLENNIUM_BASE}/Cargo.toml"
+        "${MILLENNIUM_BASE}/rust/millennium-core/Cargo.toml"
+        "${MILLENNIUM_BASE}/rust/millennium-core/src/lib.rs"
+        "${MILLENNIUM_BASE}/rust/millennium-core/src/plugin_deps.rs"
+        "${MILLENNIUM_BASE}/rust/millennium-core/src/semver.rs"
+        "${MILLENNIUM_BASE}/rust/millennium-core/src/cmdline.rs"
+    WORKING_DIRECTORY "${MILLENNIUM_BASE}"
+    COMMENT "[MLNM] Building Rust core"
+    VERBATIM
+)
+add_custom_target(millennium_rust_core DEPENDS "${_rust_static_lib}")
+add_library(millennium_rust_core_lib STATIC IMPORTED GLOBAL)
+set_target_properties(millennium_rust_core_lib PROPERTIES IMPORTED_LOCATION "${_rust_static_lib}")
+
+add_library(Millennium SHARED "${SOURCE_FILES}")
 elseif(UNIX)
     add_library(Millennium SHARED "${SOURCE_FILES}")
 
