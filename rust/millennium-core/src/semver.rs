@@ -101,8 +101,8 @@ pub fn satisfies(version: &str, range: &str) -> bool {
     for candidate in [">=","<=",">","<","="] {
         if let Some(rest)=target.strip_prefix(candidate) { op=candidate; target=rest; break; }
     }
-    let target=target.strip_prefix(['v','V']).unwrap_or(target);
-    let current=version.strip_prefix(['v','V']).unwrap_or(version);
+    let target=target.strip_prefix('v').or_else(|| target.strip_prefix('V')).unwrap_or(target);
+    let current=version.strip_prefix('v').or_else(|| version.strip_prefix('V')).unwrap_or(version);
     match cmp(current,target) {
         Err(_) => true,
         Ok(ord) => match op { ">="=>ord!=Ordering::Less, "<="=>ord!=Ordering::Greater, ">"=>ord==Ordering::Greater, "<"=>ord==Ordering::Less, _=>ord==Ordering::Equal }
