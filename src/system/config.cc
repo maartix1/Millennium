@@ -38,6 +38,10 @@
 #include <chrono>
 #include <ctime>
 #include <thread>
+#include <cstddef>
+#include <vector>
+
+extern "C" std::ptrdiff_t millennium_core_call_json(const unsigned char*, size_t, unsigned char*, size_t);
 #ifdef _WIN32
 #include <windows.h>
 #endif
@@ -123,19 +127,23 @@ void config_manager::unregister_listener(listener _listener)
 
 void config_manager::merge_default_config(nlohmann::json& current, const nlohmann::json& incoming, const std::string& path)
 {
-    for (auto& [key, value] : incoming.items()) {
-        std::string fullKey = path.empty() ? key : path + "." + key;
-        if (value.is_object()) {
-            if (!current.contains(key) || !current[key].is_object()) {
-                current[key] = nlohmann::json::object();
-            }
-            merge_default_config(current[key], value, fullKey);
-        } else {
-            if (!current.contains(key)) {
-                current[key] = value;
-                notify_listeners(fullKey, nullptr, value);
-            }
-        }
+    const nlohmann::json request = {
+        { "op", "config_merge_defaults" },
+        { "current", current },
+        { "defaults", incoming }
+    };
+    const std::string input = request.dump();
+    const auto needed = millennium_core_call_json(reinterpret_cast<const unsigned char*>(input.data()), input.size(), nullptr, 0);
+    if (needed <= 0) throw std::runtime_error("Rust configuration merge rejected the input");
+
+    std::vector<unsigned char> output(static_cast<size_t>(needed));
+    const auto written = millennium_core_call_json(reinterpret_cast<const unsigned char*>(input.data()), input.size(), output.data(), output.size());
+    if (written != needed) throw std::runtime_error("Rust configuration merge bridge failed");
+
+    const auto result = nlohmann::json::parse(output.begin(), output.end());
+    current = result.at("config");
+    for (const auto& change : result.at("changes")) {
+        notify_listeners(change.at("key").get<std::string>(), nullptr, change.at("value"));
     }
 }
 
