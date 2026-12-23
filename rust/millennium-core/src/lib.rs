@@ -263,6 +263,13 @@ pub unsafe extern "C" fn millennium_core_call_json(
                 Ok(serde_json::json!(star::decompress(&data).map_err(|_| ())?))
             }
             "plugin_policy" => Ok(plugin_policy::evaluate(&request)),
+            "plugin_toggle_enabled" => {
+                let current = request.get("enabled").and_then(Value::as_array).ok_or(())?;
+                let names: Result<Vec<String>, ()> = current.iter().map(|v| v.as_str().map(str::to_owned).ok_or(())).collect();
+                let name = request.get("name").and_then(Value::as_str).ok_or(())?;
+                let enabled = request.get("enable").and_then(Value::as_bool).ok_or(())?;
+                Ok(serde_json::json!(plugin_policy::toggle_enabled(&names?, name, enabled)))
+            },
             _ => Err(()),
         }
     })();
