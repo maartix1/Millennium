@@ -36,3 +36,36 @@ pub fn decompress(src:&[u8])->Result<Vec<u8>,String>{
  }
  Ok(out)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn verifies_and_strips_parity_block() {
+        let payload = vec![1u8, 2, 3];
+        let xor = payload.iter().fold(0u32, |a, b| a ^ (*b as u32));
+        let roll = u32step(SEED, xor);
+        let mut woven = payload.clone();
+        woven.extend_from_slice(&xor.to_le_bytes());
+        woven.extend_from_slice(&roll.to_le_bytes());
+        woven.extend_from_slice(&0u32.to_le_bytes());
+        assert_eq!(strip_parity(&woven).unwrap(), payload);
+    }
+    #[test]
+    fn rejects_bad_parity() {
+        assert!(strip_parity(&[0u8; 12]).is_err());
+    }
+    #[test]
+    fn parses_sub_entries() {
+        let mut data = vec![1, 0, 0, 0, 3, 0, 2, 0, 0, 0];
+        data.extend_from_slice(b"foo");
+        data.extend_from_slice(&[9, 8]);
+        let entries = parse_entries(&data).unwrap();
+        assert_eq!(entries[0]["name"], "foo");
+        assert_eq!(entries[0]["data"], json!([9, 8]));
+    }
+    #[test]
+    fn decompresses_literal_block() {
+        assert_eq!(decompress(&[3, 0, 0, 0, 0x30, b'a', b'b', b'c']).unwrap(), b"abc");
+    }
+}
