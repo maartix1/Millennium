@@ -212,6 +212,13 @@ static uint32_t fnv1a_u32(uint32_t state, uint32_t value)
     return state;
 }
 
+std::vector<uint8_t> star_decompress(const uint8_t* src, size_t src_len)
+{
+    nlohmann::json bytes = nlohmann::json::array();
+    for (size_t i = 0; i < src_len; ++i) bytes.push_back(src[i]);
+    nlohmann::json request = {{"op", "star_decompress"}, {"bytes", std::move(bytes)}};
+    return star_rust_call(request).get<std::vector<uint8_t>>();
+}
 static std::vector<uint8_t> star_strip_parity(const std::vector<uint8_t>& woven)
 {
     const auto result = star_rust_call([&]() { auto request = star_bytes_json(woven); request["op"] = "star_strip_parity"; return request; }());
