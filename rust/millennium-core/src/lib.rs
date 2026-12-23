@@ -279,7 +279,7 @@ pub unsafe extern "C" fn millennium_core_call_json(
                     Err(error) => Ok(serde_json::json!({"valid": false, "error": error.to_string()})),
                 }
             }
-            "plugin_install_validate" | "plugin_update_validate" | "plugin_update_plan" => {
+            "plugin_install_validate" | "plugin_name_validate" | "plugin_update_validate" | "plugin_update_plan" => {
                 installer::handle(&request).map_err(|_| ())
             }
             "plugin_find_unmet" => {
