@@ -153,7 +153,13 @@ nlohmann::json head::plugin_installer::install_plugin(const std::string& downloa
                 throw std::runtime_error("Downloaded file is not a valid plugin archive");
             }
 
-            std::filesystem::path starPath = downloadPath / (plugin->plugin_json.value("name", std::string{}) + ".star");
+            const std::string pluginName = plugin->plugin_json.value("name", std::string{});
+            if (!rust_plugin_policy_valid({{"op", "plugin_name_validate"}, {"name", pluginName}})) {
+                std::filesystem::remove(downloadedFile);
+                throw std::runtime_error("Downloaded STAR archive contains an invalid plugin name");
+            }
+
+            std::filesystem::path starPath = downloadPath / (pluginName + ".star");
             std::filesystem::rename(downloadedFile, starPath);
 
             m_updater->dispatch_progress("##strDone", 100, true);
