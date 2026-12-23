@@ -53,4 +53,46 @@ pub fn parse_root(content:&str)->Value {
  out.push(json!({"color":prop,"name":if name.is_empty(){Value::Null}else{json!(name)},"description":if desc.is_empty(){Value::Null}else{json!(desc)},"type":ty as i32,"defaultColor":to_hex(&expanded,ty).unwrap_or_default()}));
  } json!(out)
 }
+pub fn trim(s: &str) -> String { s.trim_matches([' ', '\t', '\n', '\r']).to_string() }
+pub fn try_raw_parse(s: &str) -> ColorType {
+    if !s.contains(", ") { return ColorType::Unknown; }
+    match s.split(',').count() { 3 => ColorType::RawRgb, 4 => ColorType::RawRgba, _ => ColorType::Unknown }
+}
+pub fn generate_color_metadata(properties: &BTreeMap<String, String>, property_map: &BTreeMap<String, (String, String)>) -> Value {
+    let mut out = Vec::new();
+    for (prop, value) in properties {
+        let expanded = expand_hex(value);
+        let ty = parse_color(&expanded);
+        if ty == ColorType::Unknown { continue; }
+        let (name, description) = property_map.get(prop).cloned().unwrap_or_default();
+        out.push(json!({"color":prop,"name":if name.is_empty(){Value::Null}else{json!(name)},"description":if description.is_empty(){Value::Null}else{json!(description)},"type":ty as i32,"defaultColor":to_hex(&expanded,ty).unwrap_or_default()}));
+    }
+    json!(out)
+}
+pub fn extract_root_block(content: &str) -> String {
+    let Some(start)=content.find(":root") else{return String::new()};
+    let Some(open_rel)=content[start..].find('{') else{return String::new()};
+    let open=start+open_rel;
+    let Some(close_rel)=content[open+1..].rfind('}') else{return String::new()};
+    content[open+1..open+1+close_rel].to_string()
+}
+pub fn parse_properties(block: &str) -> (BTreeMap<String,String>, BTreeMap<String,(String,String)>) {
+    let mut props=BTreeMap::new(); let mut metadata=BTreeMap::new();
+    let mut comment=String::new(); let mut in_comment=false;
+    for raw in block.lines() {
+        let line=trim(raw); if line.is_empty(){continue}
+        if line.starts_with("/*"){comment.clear();in_comment=true}
+        if in_comment {comment.push_str(&line);comment.push('\n');if line.contains("*/"){in_comment=false}continue}
+        let Some((key,raw_value))=line.split_once(':') else{continue};
+        let Some(value)=raw_value.strip_suffix(';') else{continue};
+        let key=trim(key);
+        if key.is_empty()||!key.chars().all(|c|c.is_ascii_alphanumeric()||c=='-'||c=='_'){continue}
+        let value=trim(value);
+        let name=comment.lines().find_map(|l|l.split_once("@name").map(|x|trim(x.1.trim_end_matches("*/")))).unwrap_or_default();
+        let desc=comment.lines().find_map(|l|l.split_once("@description").map(|x|trim(x.1.trim_end_matches("*/")))).unwrap_or_default();
+        props.insert(key.clone(),value); metadata.insert(key,(name,desc)); comment.clear();
+    }
+    (props,metadata)
+}
+
 #[cfg(test)] mod tests {use super::*;#[test]fn shorthand(){assert_eq!(expand_hex("#abc"),"#aabbcc")}#[test]fn color(){assert_eq!(parse_color("rgb(1, 2, 3)") as i32,2)}#[test]fn root_metadata(){let v=parse_root(":root {\n/* @name Accent */\n--accent: #abc;\n}");assert_eq!(v[0]["defaultColor"],"#aabbcc");}}
