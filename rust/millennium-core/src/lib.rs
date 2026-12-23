@@ -5,6 +5,7 @@
 
 pub mod cmdline;
 pub mod semver;
+pub mod plugin_deps;
 
 use serde_json::{Map, Value};
 use std::fmt;
