@@ -50,11 +50,11 @@ impl Command {
 }
 fn quote_token(s:&str)->String {
     if cfg!(windows) {
-        if s.chars().any(|c| c==' ' || c=='=') { format!("\"{s}\"") } else { s.to_owned() }
+        if s.chars().any(|c| c==' ' || c=='=') { format!("\\"{s}\\"") } else { s.to_owned() }
     } else {
-        if !s.contains([' ','\t','"','\'']) { return s.to_owned(); }
-        let mut out=String::from("\"");
-        for c in s.chars() { if c=='"' || c=='\\' { out.push('\\'); } out.push(c); }
+        if !s.chars().any(|c| c==' ' || c=='\\t' || c=='"' || c=='\\'') { return s.to_owned(); }
+        let mut out=String::from("\\"");
+        for c in s.chars() { if c=='"' || c=='\\\\' { out.push('\\\\'); } out.push(c); }
         out.push('"'); out
     }
 }
