@@ -4,6 +4,7 @@
  */
 #include "millennium/cmdline_parser.h"
 #include <algorithm>
+#include <cstddef>
 #include <nlohmann/json.hpp>
 #include <stdexcept>
 #include <vector>
@@ -31,7 +32,7 @@ command::command(const char* full_cmd)
 std::string_view command::executable() const
 {
     auto slash = exec.rfind('/');
-    auto backslash = exec.rfind('\\\\');
+    auto backslash = exec.rfind('\\');
     size_t sep = std::string::npos;
     if (slash != std::string::npos && backslash != std::string::npos)
         sep = std::max(slash, backslash);
@@ -66,22 +67,6 @@ std::string command::build() const
     return rust_cmdline_call({{"op", "cmdline_build"}, {"exec", exec}, {"params", args}}).get<std::string>();
 }
 
-bool command::is_quote_char(char c)
-{
-#ifdef _WIN32
-    return c == '"';
-#else
-    return c == '"' || c == '\\'';
-#endif
-}
-
-std::string command::quote_token(const std::string& s)
-{
-    nlohmann::json args = nlohmann::json::array();
-    args.push_back(s);
-    return rust_cmdline_call({{"op", "cmdline_build"}, {"exec", s}, {"params", args}}).get<std::string>();
-}
-
 void command::parse(const char* full_cmd)
 {
     if (!full_cmd) return;
@@ -90,9 +75,3 @@ void command::parse(const char* full_cmd)
     params = result.at("params").get<std::vector<std::string>>();
 }
 
-void command::flush(std::string& token, bool& first)
-{
-    if (first) { exec = std::move(token); first = false; }
-    else { params.push_back(std::move(token)); }
-    token.clear();
-}
